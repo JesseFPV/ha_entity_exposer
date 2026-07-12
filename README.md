@@ -13,14 +13,16 @@ Home Assistant heeft per integratie eigen instellingen voor entity exposure. Ent
 
 ## Ondersteunde doelen
 
-| Doel        | Mechanisme                                                      | Vereiste                                                |
-| ----------- | --------------------------------------------------------------- | ------------------------------------------------------- |
-| Google Home | Unified voice assistant API (`cloud.google_assistant`)          | [Nabu Casa Cloud](https://www.nabucasa.com/) integratie |
-| HomeKit     | HomeKit bridge filter (`include_entities` / `exclude_entities`) | HomeKit integratie                                      |
+| Doel            | Mechanisme                                                            | Vereiste                                             |
+| --------------- | --------------------------------------------------------------------- | ---------------------------------------------------- |
+| **Google Home** | Self-hosted (`entity_config`) of Nabu Casa (`cloud.google_assistant`) | `google_assistant` integratie **of** Nabu Casa Cloud |
+| HomeKit         | HomeKit bridge filter (`include_entities` / `exclude_entities`)       | HomeKit integratie                                   |
 
 ### Belangrijke beperkingen
 
-- **Google (zelf-gehost via YAML)** valt buiten deze integratie — die gebruikt `configuration.yaml` i.p.v. het expose-systeem.
+- **Google (zelf-gehost)** werkt via `entity_config` in de `google_assistant` integratie. Entity Exposer past dit automatisch aan (config entry) en triggert een sync.
+- **Google (Nabu Casa)** gebruikt het Voice Assistants expose-systeem.
+- **Google (alleen YAML zonder config entry)** is read-only — wijzigingen moeten handmatig in `configuration.yaml`.
 - **HomeKit** werkt via filterregels. Entity Exposer voegt entities toe aan `include_entities` of `exclude_entities` en herlaadt de bridge. Bestaande domein/glob-filters blijven actief.
 
 ## Installatie

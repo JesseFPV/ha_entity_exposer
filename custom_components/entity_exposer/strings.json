@@ -5,7 +5,7 @@
         "title": "Entity Exposer",
         "description": "Kies welke externe diensten je centraal wilt beheren.",
         "data": {
-          "manage_google": "Google Home (Nabu Casa Cloud)",
+          "manage_google": "Google Home",
           "manage_homekit": "HomeKit"
         }
       },
@@ -18,7 +18,8 @@
       }
     },
     "abort": {
-      "already_configured": "Entity Exposer is al geconfigureerd."
+      "already_configured": "Entity Exposer is al geconfigureerd.",
+      "homekit_unavailable": "HomeKit kon niet worden geladen. Controleer of de HomeKit-integratie actief is."
     }
   }
 }

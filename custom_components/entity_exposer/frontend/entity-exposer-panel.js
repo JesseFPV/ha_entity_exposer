@@ -224,7 +224,7 @@ class EntityExposerPanel extends HTMLElement {
             (t) => `
           <span class="target">
             <span class="dot ${t.available ? "ok" : "off"}"></span>
-            ${t.display_name}${!t.available ? " (niet beschikbaar)" : ""}
+            ${t.display_name}${t.backend ? ` (${t.backend})` : ""}${!t.available ? " (niet beschikbaar)" : ""}
           </span>`,
           )
           .join("")}

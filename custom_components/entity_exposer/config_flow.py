@@ -2,16 +2,17 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 import voluptuous as vol
 
-from homeassistant.components.homekit.const import DOMAIN as HOMEKIT_DOMAIN
 from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
 from homeassistant.helpers.selector import (
     BooleanSelector,
-    ConfigEntrySelector,
-    ConfigEntrySelectorConfig,
+    SelectOptionDict,
+    SelectSelector,
+    SelectSelectorConfig,
 )
 
 from .const import (
@@ -20,6 +21,9 @@ from .const import (
     CONF_MANAGE_HOMEKIT,
     DOMAIN,
 )
+
+HOMEKIT_DOMAIN = "homekit"
+_LOGGER = logging.getLogger(__name__)
 
 
 class EntityExposerConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -35,6 +39,8 @@ class EntityExposerConfigFlow(ConfigFlow, domain=DOMAIN):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Handle the initial step."""
+        errors: dict[str, str] = {}
+
         if user_input is not None:
             self._options.update(user_input)
             if user_input.get(CONF_MANAGE_HOMEKIT):
@@ -49,6 +55,7 @@ class EntityExposerConfigFlow(ConfigFlow, domain=DOMAIN):
                     vol.Required(CONF_MANAGE_HOMEKIT, default=True): BooleanSelector(),
                 }
             ),
+            errors=errors,
         )
 
     async def async_step_homekit(
@@ -62,10 +69,20 @@ class EntityExposerConfigFlow(ConfigFlow, domain=DOMAIN):
             self._options[CONF_HOMEKIT_ENTRIES] = homekit_entries
             return await self._create_entry()
 
-        homekit_entries = self.hass.config_entries.async_entries(HOMEKIT_DOMAIN)
+        try:
+            homekit_entries = self.hass.config_entries.async_entries(HOMEKIT_DOMAIN)
+        except Exception:  # noqa: BLE001
+            _LOGGER.exception("Failed to load HomeKit config entries")
+            return self.async_abort(reason="homekit_unavailable")
+
         if not homekit_entries:
             self._options[CONF_HOMEKIT_ENTRIES] = []
             return await self._create_entry()
+
+        options = [
+            SelectOptionDict(value=entry.entry_id, label=entry.title)
+            for entry in homekit_entries
+        ]
 
         return self.async_show_form(
             step_id="homekit",
@@ -74,10 +91,11 @@ class EntityExposerConfigFlow(ConfigFlow, domain=DOMAIN):
                     vol.Optional(
                         CONF_HOMEKIT_ENTRIES,
                         default=[entry.entry_id for entry in homekit_entries],
-                    ): ConfigEntrySelector(
-                        ConfigEntrySelectorConfig(
-                            integration=HOMEKIT_DOMAIN,
+                    ): SelectSelector(
+                        SelectSelectorConfig(
+                            options=options,
                             multiple=True,
+                            mode="list",
                         )
                     ),
                 }

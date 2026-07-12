@@ -12,7 +12,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.storage import Store
 
 from .adapters.base import ExposureAdapter
-from .adapters.google import GoogleCloudAdapter
+from .adapters.google import GoogleAdapter
 from .adapters.homekit import HomeKitAdapter
 from .const import (
     CONF_HOMEKIT_ENTRIES,
@@ -56,7 +56,7 @@ class ExposureManager:
         self._adapters = {}
 
         if self._data.get(CONF_MANAGE_GOOGLE):
-            self._adapters[TARGET_GOOGLE] = GoogleCloudAdapter()
+            self._adapters[TARGET_GOOGLE] = GoogleAdapter()
 
         if self._data.get(CONF_MANAGE_HOMEKIT):
             self._adapters[TARGET_HOMEKIT] = HomeKitAdapter(
@@ -180,6 +180,8 @@ class ExposureManager:
                 "display_name": adapter.display_name,
                 "available": available,
             }
+            if target_id == TARGET_GOOGLE and isinstance(adapter, GoogleAdapter):
+                item["backend"] = adapter.get_backend_label(self.hass)
             if target_id == TARGET_HOMEKIT and isinstance(adapter, HomeKitAdapter):
                 item["bridges"] = adapter.async_get_bridges(self.hass)
             result.append(item)
@@ -191,4 +193,7 @@ def get_manager(hass: HomeAssistant) -> ExposureManager | None:
     domain_data = hass.data.get(DOMAIN)
     if not domain_data:
         return None
-    return next(iter(domain_data.values()), None)
+    for key, value in domain_data.items():
+        if not key.startswith("_") and isinstance(value, ExposureManager):
+            return value
+    return None
