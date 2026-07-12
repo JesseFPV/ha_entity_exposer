@@ -1,0 +1,24 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Entity Exposer",
+        "description": "Kies welke externe diensten je centraal wilt beheren.",
+        "data": {
+          "manage_google": "Google Home (Nabu Casa Cloud)",
+          "manage_homekit": "HomeKit"
+        }
+      },
+      "homekit": {
+        "title": "HomeKit bridges",
+        "description": "Selecteer welke HomeKit-bridge(s) je via Entity Exposer wilt beheren.",
+        "data": {
+          "homekit_entries": "HomeKit bridges"
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "Entity Exposer is al geconfigureerd."
+    }
+  }
+}

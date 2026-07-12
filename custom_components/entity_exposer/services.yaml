@@ -1,0 +1,32 @@
+set_exposure:
+  name: Set exposure
+  description: Stel in of entities exposed worden naar externe diensten.
+  fields:
+    entity_ids:
+      name: Entities
+      description: Entity IDs om bij te werken.
+      required: true
+      selector:
+        entity:
+          multiple: true
+    targets:
+      name: Targets
+      description: Doelen om bij te werken (google, homekit).
+      required: true
+      example: '["google", "homekit"]'
+      selector:
+        select:
+          multiple: true
+          options:
+            - google
+            - homekit
+    should_expose:
+      name: Exposed
+      description: True om te exposen, false om te verbergen.
+      required: true
+      selector:
+        boolean:
+
+sync:
+  name: Sync
+  description: Forceer synchronisatie (wijzigingen worden direct toegepast).
