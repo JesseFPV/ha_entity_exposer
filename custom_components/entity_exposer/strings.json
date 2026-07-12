@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Entity Exposer",
-        "description": "Kies welke externe diensten je centraal wilt beheren.",
+        "description": "Choose which external services you want to manage centrally.",
         "data": {
           "manage_google": "Google Home",
           "manage_homekit": "HomeKit"
@@ -11,15 +11,15 @@
       },
       "homekit": {
         "title": "HomeKit bridges",
-        "description": "Selecteer welke HomeKit-bridge(s) je via Entity Exposer wilt beheren.",
+        "description": "Select which HomeKit bridge(s) to manage via Entity Exposer.",
         "data": {
           "homekit_entries": "HomeKit bridges"
         }
       }
     },
     "abort": {
-      "already_configured": "Entity Exposer is al geconfigureerd.",
-      "homekit_unavailable": "HomeKit kon niet worden geladen. Controleer of de HomeKit-integratie actief is."
+      "already_configured": "Entity Exposer is already configured.",
+      "homekit_unavailable": "HomeKit could not be loaded. Check that the HomeKit integration is active."
     }
   }
 }

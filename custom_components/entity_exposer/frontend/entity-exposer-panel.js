@@ -142,14 +142,14 @@ class EntityExposerPanel extends HTMLElement {
   _renderBadge(exposed, source) {
     if (exposed === null || exposed === undefined)
       return `<span class="badge unknown">—</span>`;
-    const label = exposed ? "Ja" : "Nee";
+    const label = exposed ? "Yes" : "No";
     const cls = exposed ? "yes" : "no";
     const hint =
       source === "default"
-        ? " (standaard)"
+        ? " (default)"
         : source === "filter"
           ? ""
-          : " (expliciet)";
+          : " (explicit)";
     return `<span class="badge ${cls}" title="${source}${hint}">${label}</span>`;
   }
 
@@ -216,7 +216,7 @@ class EntityExposerPanel extends HTMLElement {
       </style>
 
       <h1>Entity Exposer</h1>
-      <div class="subtitle">Beheer vanuit één plek welke entities zichtbaar zijn in Google Home en HomeKit.</div>
+      <div class="subtitle">Manage from one place which entities are visible in Google Home and HomeKit.</div>
 
       <div class="status">
         ${this._targets
@@ -224,16 +224,16 @@ class EntityExposerPanel extends HTMLElement {
             (t) => `
           <span class="target">
             <span class="dot ${t.available ? "ok" : "off"}"></span>
-            ${t.display_name}${t.backend ? ` (${t.backend})` : ""}${!t.available ? " (niet beschikbaar)" : ""}
+            ${t.display_name}${t.backend ? ` (${t.backend})` : ""}${!t.available ? " (unavailable)" : ""}
           </span>`,
           )
           .join("")}
       </div>
 
       <div class="toolbar">
-        <input type="search" placeholder="Zoeken..." value="${this._search}" id="search" />
+        <input type="search" placeholder="Search..." value="${this._search}" id="search" />
         <select id="domainFilter">
-          <option value="">Alle domeinen</option>
+          <option value="">All domains</option>
           ${this._domains()
             .map(
               (d) =>
@@ -242,7 +242,7 @@ class EntityExposerPanel extends HTMLElement {
             .join("")}
         </select>
         <select id="areaFilter">
-          <option value="">Alle ruimtes</option>
+          <option value="">All areas</option>
           ${this._areas()
             .map(
               (a) =>
@@ -250,24 +250,24 @@ class EntityExposerPanel extends HTMLElement {
             )
             .join("")}
         </select>
-        <button class="secondary" id="refresh">Vernieuwen</button>
+        <button class="secondary" id="refresh">Refresh</button>
       </div>
 
       ${
         this._selected.size
           ? `<div class="toolbar bulk">
-              <span>${this._selected.size} geselecteerd</span>
+              <span>${this._selected.size} selected</span>
               ${targets
                 .map(
                   (t) => `
-                <button data-bulk="${t.id}" data-expose="true">Exposen → ${t.display_name}</button>
-                <button class="secondary" data-bulk="${t.id}" data-expose="false">Verbergen → ${t.display_name}</button>`,
+                <button data-bulk="${t.id}" data-expose="true">Expose → ${t.display_name}</button>
+                <button class="secondary" data-bulk="${t.id}" data-expose="false">Hide → ${t.display_name}</button>`,
                 )
                 .join("")}
               ${
                 targets.length > 1
-                  ? `<button data-bulk="all" data-expose="true">Exposen → alles</button>
-                     <button class="secondary" data-bulk="all" data-expose="false">Verbergen → alles</button>`
+                  ? `<button data-bulk="all" data-expose="true">Expose → all</button>
+                     <button class="secondary" data-bulk="all" data-expose="false">Hide → all</button>`
                   : ""
               }
             </div>`
@@ -276,19 +276,19 @@ class EntityExposerPanel extends HTMLElement {
 
       ${
         this._loading
-          ? `<div class="loading">Laden...</div>`
+          ? `<div class="loading">Loading...</div>`
           : this._error
             ? `<div class="error">${this._error}</div>`
             : filtered.length === 0
-              ? `<div class="empty">Geen entities gevonden.</div>`
+              ? `<div class="empty">No entities found.</div>`
               : `<div style="overflow-x:auto">
                   <table>
                     <thead>
                       <tr>
                         <th><input type="checkbox" id="selectAll" ${allSelected ? "checked" : ""} /></th>
                         <th>Entity</th>
-                        <th>Ruimte</th>
-                        <th>Domein</th>
+                        <th>Area</th>
+                        <th>Domain</th>
                         ${targets.map((t) => `<th>${t.display_name}</th>`).join("")}
                       </tr>
                     </thead>
@@ -304,8 +304,8 @@ class EntityExposerPanel extends HTMLElement {
                               <div class="entity-name">${entity.friendly_name}</div>
                               <div class="entity-id">${entity.entity_id}</div>
                             </td>
-                            <td data-label="Ruimte">${entity.area || "—"}</td>
-                            <td data-label="Domein">${entity.domain}</td>
+                            <td data-label="Area">${entity.area || "—"}</td>
+                            <td data-label="Domain">${entity.domain}</td>
                             ${targets
                               .map((t) => {
                                 const info = entity.targets[t.id] || {};
@@ -314,7 +314,7 @@ class EntityExposerPanel extends HTMLElement {
                                 return `<td data-label="${t.display_name}">
                                   ${this._renderBadge(exposed, source)}
                                   <button class="toggle-btn" data-entity="${entity.entity_id}" data-target="${t.id}" data-expose="${!exposed}">
-                                    ${exposed ? "Verbergen" : "Exposen"}
+                                    ${exposed ? "Hide" : "Expose"}
                                   </button>
                                 </td>`;
                               })

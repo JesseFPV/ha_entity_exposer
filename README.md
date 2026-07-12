@@ -1,51 +1,51 @@
 # Entity Exposer
 
-Centraal beheer voor welke Home Assistant entities exposed worden naar externe diensten — beginnend met **Google Home (Nabu Casa)** en **HomeKit**.
+Central management for which Home Assistant entities are exposed to external services — starting with **Google Home** and **HomeKit**.
 
-Home Assistant heeft per integratie eigen instellingen voor entity exposure. Entity Exposer geeft je één overzichtelijk panel om alles te zien en te wijzigen.
+Home Assistant stores entity exposure settings separately per integration. Entity Exposer gives you one panel to view and manage everything.
 
-## Functies
+## Features
 
-- Sidebar-panel met zoek-, domein- en ruimtefilters
-- Per entity zien of deze exposed is naar Google Home en HomeKit
-- Individueel of bulk exposen/verbergen
-- Services voor automatiseringen
+- Sidebar panel with search, domain, and area filters
+- See per entity whether it is exposed to Google Home and HomeKit
+- Expose or hide entities individually or in bulk
+- Services for automations
 
-## Ondersteunde doelen
+## Supported targets
 
-| Doel            | Mechanisme                                                            | Vereiste                                             |
-| --------------- | --------------------------------------------------------------------- | ---------------------------------------------------- |
-| **Google Home** | Self-hosted (`entity_config`) of Nabu Casa (`cloud.google_assistant`) | `google_assistant` integratie **of** Nabu Casa Cloud |
-| HomeKit         | HomeKit bridge filter (`include_entities` / `exclude_entities`)       | HomeKit integratie                                   |
+| Target          | Mechanism                                                             | Requirement                                           |
+| --------------- | --------------------------------------------------------------------- | ----------------------------------------------------- |
+| **Google Home** | Self-hosted (`entity_config`) or Nabu Casa (`cloud.google_assistant`) | `google_assistant` integration **or** Nabu Casa Cloud |
+| **HomeKit**     | HomeKit bridge filter (`include_entities` / `exclude_entities`)       | HomeKit integration                                   |
 
-### Belangrijke beperkingen
+### Important limitations
 
-- **Google (zelf-gehost)** werkt via `entity_config` in de `google_assistant` integratie. Entity Exposer past dit automatisch aan (config entry) en triggert een sync.
-- **Google (Nabu Casa)** gebruikt het Voice Assistants expose-systeem.
-- **Google (alleen YAML zonder config entry)** is read-only — wijzigingen moeten handmatig in `configuration.yaml`.
-- **HomeKit** werkt via filterregels. Entity Exposer voegt entities toe aan `include_entities` of `exclude_entities` en herlaadt de bridge. Bestaande domein/glob-filters blijven actief.
+- **Google (self-hosted)** uses `entity_config` in the `google_assistant` integration. Entity Exposer updates this automatically (config entry) and triggers a sync.
+- **Google (Nabu Casa)** uses the Voice Assistants expose system.
+- **Google (YAML-only without config entry)** is read-only — changes must be made manually in `configuration.yaml`.
+- **HomeKit** works via filter rules. Entity Exposer adds entities to `include_entities` or `exclude_entities` and reloads the bridge. Existing domain/glob filters remain active.
 
-## Installatie
+## Installation
 
-### HACS (aanbevolen)
+### HACS (recommended)
 
 1. Open HACS → **Integrations** → menu (⋮) → **Custom repositories**
-2. Voeg toe: `https://github.com/JesseFPV/ha_entity_exposer` — categorie **Integration**
-3. Zoek **Entity Exposer** in HACS en installeer
-4. Herstart Home Assistant
-5. Ga naar **Instellingen → Apparaten & diensten → Integratie toevoegen** → zoek **Entity Exposer**
+2. Add: `https://github.com/JesseFPV/ha_entity_exposer` — category **Integration**
+3. Search for **Entity Exposer** in HACS and install
+4. Restart Home Assistant
+5. Go to **Settings → Devices & services → Add integration** → search for **Entity Exposer**
 
-### Handmatig
+### Manual
 
-Kopieer de map `custom_components/entity_exposer` naar je Home Assistant `custom_components` directory en herstart.
+Copy the `custom_components/entity_exposer` folder to your Home Assistant `custom_components` directory and restart.
 
-## Gebruik
+## Usage
 
-Na installatie verschijnt **Entity Exposer** in de sidebar (admin-only).
+After installation, **Entity Exposer** appears in the sidebar (admin only).
 
-1. Kies bij setup welke doelen je wilt beheren (Google / HomeKit).
-2. Selecteer optioneel welke HomeKit-bridge(s) je wilt beheren.
-3. Open het panel om entities te filteren, selecteren en exposen/verbergen.
+1. During setup, choose which targets you want to manage (Google / HomeKit).
+2. Optionally select which HomeKit bridge(s) to manage.
+3. Open the panel to filter, select, and expose or hide entities.
 
 ## Services
 
@@ -55,7 +55,7 @@ Na installatie verschijnt **Entity Exposer** in de sidebar (admin-only).
 service: entity_exposer.set_exposure
 data:
   entity_ids:
-    - light.woonkamer
+    - light.living_room
     - switch.lamp
   targets:
     - google
@@ -65,27 +65,26 @@ data:
 
 ### `entity_exposer.sync`
 
-Wijzigingen worden direct toegepast; deze service is beschikbaar voor toekomstige sync-scenario's.
+Changes are applied immediately; this service is available for future sync scenarios.
 
-## Architectuur
+## Architecture
 
 ```
 Entity Exposer panel
         │
         ▼
 ExposureManager
-   ├── GoogleCloudAdapter → homeassistant.exposed_entities
-   └── HomeKitAdapter     → homekit config entry filter
+   ├── GoogleAdapter  → self-hosted entity_config or Nabu Casa expose API
+   └── HomeKitAdapter → homekit config entry filter
 ```
 
 ## Roadmap
 
 - Alexa (Nabu Casa)
 - Assist exposure
-- Labels als bron van waarheid ("expose:google")
-- Regels op basis van area/domein
-- Self-hosted Google Assistant (YAML)
+- Labels as source of truth ("expose:google")
+- Rules based on area/domain
 
-## Licentie
+## License
 
 MIT
