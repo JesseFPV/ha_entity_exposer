@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, split_entity_id
 from homeassistant.helpers import entity_registry as er
 
 from ..const import GOOGLE_ASSISTANT, TARGET_GOOGLE
 from .base import ExposureAdapter
+
+_LOGGER = logging.getLogger(__name__)
 
 GA_DOMAIN = "google_assistant"
 GA_CONF_ENTITY_CONFIG = "entity_config"
@@ -214,10 +218,52 @@ class GoogleAdapter(ExposureAdapter):
 
             data[GA_CONF_ENTITY_CONFIG] = entity_config
             hass.config_entries.async_update_entry(entry, data=data)
-            await hass.config_entries.async_reload(entry.entry_id)
+            # Prefer live config mutation over reload: google_assistant has no
+            # update listener, and reload often fails with FAILED_UNLOAD.
+            if not self._sync_live_config(entry, entity_config):
+                await self._async_safe_reload(hass, entry)
 
         if hass.services.has_service(GA_DOMAIN, "request_sync"):
             await hass.services.async_call(GA_DOMAIN, "request_sync")
+
+    @staticmethod
+    def _sync_live_config(entry, entity_config: dict[str, Any]) -> bool:
+        """Apply entity_config to the running GoogleConfig without a full reload."""
+        google_config = getattr(entry, "runtime_data", None)
+        if google_config is None:
+            return False
+        live_config = getattr(google_config, "_config", None)
+        if not isinstance(live_config, dict):
+            return False
+        live_config[GA_CONF_ENTITY_CONFIG] = entity_config
+        return True
+
+    @staticmethod
+    async def _async_safe_reload(hass: HomeAssistant, entry) -> None:
+        """Reload only when safe; never fail the expose/hide action on reload errors."""
+        if entry.state == ConfigEntryState.FAILED_UNLOAD:
+            _LOGGER.warning(
+                "Skipping Google Assistant reload for %s; entry is in FAILED_UNLOAD. "
+                "Exposure changes were saved; restart Home Assistant to apply them live.",
+                entry.entry_id,
+            )
+            return
+        if entry.state != ConfigEntryState.LOADED:
+            _LOGGER.debug(
+                "Skipping Google Assistant reload for %s; state is %s",
+                entry.entry_id,
+                entry.state,
+            )
+            return
+        try:
+            await hass.config_entries.async_reload(entry.entry_id)
+        except Exception as err:  # noqa: BLE001 - surface soft failure only
+            _LOGGER.warning(
+                "Could not reload Google Assistant entry %s after exposure update: %s. "
+                "Changes are saved; restart Home Assistant if Google does not pick them up.",
+                entry.entry_id,
+                err,
+            )
 
     async def async_list_exposed(self, hass: HomeAssistant) -> dict[str, bool]:
         """Return Google exposure for all entities."""

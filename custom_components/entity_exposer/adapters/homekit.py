@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from fnmatch import fnmatch
 from typing import Any
 
@@ -11,6 +12,8 @@ from homeassistant.helpers import entity_registry as er
 
 from ..const import TARGET_HOMEKIT
 from .base import ExposureAdapter
+
+_LOGGER = logging.getLogger(__name__)
 
 
 def _entity_matches_filter(entity_id: str, domain: str, filter_config: dict) -> bool:
@@ -144,8 +147,13 @@ class HomeKitAdapter(ExposureAdapter):
             filter_config["exclude_entities"] = exclude_entities
             options["filter"] = filter_config
 
+            # HomeKit registers an update listener that reloads on options change.
+            # Calling async_reload here as well causes double-reload / FAILED_UNLOAD.
             hass.config_entries.async_update_entry(config_entry, options=options)
-            await hass.config_entries.async_reload(config_entry.entry_id)
+            _LOGGER.debug(
+                "Updated HomeKit filter for %s; reload handled by update listener",
+                config_entry.entry_id,
+            )
 
     async def async_list_exposed(self, hass: HomeAssistant) -> dict[str, bool]:
         """Return HomeKit exposure for all entities."""

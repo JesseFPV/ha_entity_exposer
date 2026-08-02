@@ -21,8 +21,13 @@ class EntityExposerPanel extends HTMLElement {
     this._search = "";
     this._domainFilter = "";
     this._areaFilter = "";
+    this._exposureFilter = "";
+    this._exposureTarget = "";
+    this._sortBy = "area";
+    this._sortDir = "asc";
     this._selected = new Set();
     this._pending = new Set();
+    this._scrollY = 0;
   }
 
   connectedCallback() {
@@ -40,24 +45,40 @@ class EntityExposerPanel extends HTMLElement {
     return this._hass;
   }
 
+  _saveScroll() {
+    this._scrollY = window.scrollY || document.documentElement.scrollTop || 0;
+  }
+
+  _restoreScroll() {
+    const y = this._scrollY;
+    requestAnimationFrame(() => {
+      window.scrollTo(0, y);
+    });
+  }
+
   async _call(type, extra = {}) {
     return this.hass.callWS({ type, ...extra });
   }
 
-  async _loadData() {
+  async _loadData({ soft = false } = {}) {
     if (!this.hass) return;
-    this._loading = true;
-    this._error = null;
-    this._render();
+    this._saveScroll();
+    if (!soft) {
+      this._loading = true;
+      this._error = null;
+      this._render();
+    }
     try {
       const result = await this._call("entity_exposer/list");
       this._entities = result.entities || [];
       this._targets = result.targets || [];
+      this._error = null;
     } catch (err) {
       this._error = err.message || String(err);
     } finally {
       this._loading = false;
       this._render();
+      if (soft) this._restoreScroll();
     }
   }
 
@@ -65,13 +86,28 @@ class EntityExposerPanel extends HTMLElement {
     return this._targets.filter((t) => t.available);
   }
 
+  _entityExposure(entity, targetId) {
+    if (targetId) {
+      const info = entity.targets?.[targetId];
+      return info?.exposed === true;
+    }
+    return this._availableTargets().some(
+      (t) => entity.targets?.[t.id]?.exposed === true,
+    );
+  }
+
   _filteredEntities() {
     const search = this._search.toLowerCase();
-    return this._entities.filter((entity) => {
+    let list = this._entities.filter((entity) => {
       if (this._domainFilter && entity.domain !== this._domainFilter)
         return false;
       if (this._areaFilter && (entity.area || "") !== this._areaFilter)
         return false;
+      if (this._exposureFilter) {
+        const exposed = this._entityExposure(entity, this._exposureTarget);
+        if (this._exposureFilter === "exposed" && !exposed) return false;
+        if (this._exposureFilter === "hidden" && exposed) return false;
+      }
       if (!search) return true;
       const haystack = [
         entity.entity_id,
@@ -84,6 +120,29 @@ class EntityExposerPanel extends HTMLElement {
         .toLowerCase();
       return haystack.includes(search);
     });
+
+    const dir = this._sortDir === "desc" ? -1 : 1;
+    const sortBy = this._sortBy;
+    list = [...list].sort((a, b) => {
+      let cmp = 0;
+      if (sortBy === "name") {
+        cmp = (a.friendly_name || "").localeCompare(b.friendly_name || "");
+      } else if (sortBy === "domain") {
+        cmp = (a.domain || "").localeCompare(b.domain || "");
+      } else if (sortBy === "exposed") {
+        const ae = this._entityExposure(a, this._exposureTarget) ? 1 : 0;
+        const be = this._entityExposure(b, this._exposureTarget) ? 1 : 0;
+        cmp = ae - be;
+      } else {
+        cmp = (a.area || "").localeCompare(b.area || "");
+        if (cmp === 0) {
+          cmp = (a.friendly_name || "").localeCompare(b.friendly_name || "");
+        }
+      }
+      return cmp * dir;
+    });
+
+    return list;
   }
 
   _domains() {
@@ -97,35 +156,63 @@ class EntityExposerPanel extends HTMLElement {
   }
 
   _toggleSelect(entityId, checked) {
+    this._saveScroll();
     if (checked) this._selected.add(entityId);
     else this._selected.delete(entityId);
     this._render();
+    this._restoreScroll();
   }
 
   _toggleSelectAll(checked) {
+    this._saveScroll();
     this._selected.clear();
     if (checked) {
       this._filteredEntities().forEach((e) => this._selected.add(e.entity_id));
     }
     this._render();
+    this._restoreScroll();
+  }
+
+  _applyLocalExposure(entityIds, targets, shouldExpose) {
+    const idSet = new Set(entityIds);
+    this._entities = this._entities.map((entity) => {
+      if (!idSet.has(entity.entity_id)) return entity;
+      const nextTargets = { ...entity.targets };
+      for (const targetId of targets) {
+        const prev = nextTargets[targetId] || {};
+        nextTargets[targetId] = {
+          ...prev,
+          exposed: shouldExpose,
+          source: "explicit",
+        };
+      }
+      return { ...entity, targets: nextTargets };
+    });
   }
 
   async _setExposure(entityIds, targets, shouldExpose) {
     const key = `${entityIds.join(",")}:${targets.join(",")}:${shouldExpose}`;
+    this._saveScroll();
     this._pending.add(key);
+    this._applyLocalExposure(entityIds, targets, shouldExpose);
+    this._error = null;
     this._render();
+    this._restoreScroll();
     try {
       await this._call("entity_exposer/set", {
         entity_ids: entityIds,
         targets,
         should_expose: shouldExpose,
       });
-      await this._loadData();
+      // Soft refresh keeps the table visible and restores scroll.
+      await this._loadData({ soft: true });
     } catch (err) {
       this._error = err.message || String(err);
-      this._render();
+      await this._loadData({ soft: true });
     } finally {
       this._pending.delete(key);
+      this._render();
+      this._restoreScroll();
     }
   }
 
@@ -137,6 +224,23 @@ class EntityExposerPanel extends HTMLElement {
     if (!this._selected.size) return;
     await this._setExposure([...this._selected], targets, shouldExpose);
     this._selected.clear();
+  }
+
+  _setSort(column) {
+    this._saveScroll();
+    if (this._sortBy === column) {
+      this._sortDir = this._sortDir === "asc" ? "desc" : "asc";
+    } else {
+      this._sortBy = column;
+      this._sortDir = column === "exposed" ? "desc" : "asc";
+    }
+    this._render();
+    this._restoreScroll();
+  }
+
+  _sortIndicator(column) {
+    if (this._sortBy !== column) return "";
+    return this._sortDir === "asc" ? " ▲" : " ▼";
   }
 
   _renderBadge(exposed, source) {
@@ -151,6 +255,14 @@ class EntityExposerPanel extends HTMLElement {
           ? ""
           : " (explicit)";
     return `<span class="badge ${cls}" title="${source}${hint}">${label}</span>`;
+  }
+
+  _escape(value) {
+    return String(value ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
   }
 
   _render() {
@@ -192,6 +304,8 @@ class EntityExposerPanel extends HTMLElement {
         table { width: 100%; border-collapse: collapse; background: var(--card-background-color); border-radius: 12px; overflow: hidden; }
         th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--divider-color); }
         th { font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--secondary-text-color); }
+        th.sortable { cursor: pointer; user-select: none; }
+        th.sortable:hover { color: var(--primary-text-color); }
         tr:hover td { background: rgba(var(--rgb-primary-color, 3, 169, 244), 0.06); }
         .entity-name { font-weight: 500; }
         .entity-id { font-size: 12px; color: var(--secondary-text-color); }
@@ -204,8 +318,10 @@ class EntityExposerPanel extends HTMLElement {
           border-radius: 8px; padding: 4px 10px; cursor: pointer; font-size: 12px;
         }
         .toggle-btn:hover { border-color: var(--primary-color); color: var(--primary-color); }
+        .toggle-btn:disabled { opacity: 0.5; cursor: wait; }
         .empty, .error, .loading { padding: 24px; text-align: center; color: var(--secondary-text-color); }
         .error { color: var(--error-color); }
+        .meta { color: var(--secondary-text-color); font-size: 13px; margin-bottom: 8px; }
         @media (max-width: 900px) {
           table, thead, tbody, th, td, tr { display: block; }
           thead { display: none; }
@@ -224,20 +340,20 @@ class EntityExposerPanel extends HTMLElement {
             (t) => `
           <span class="target">
             <span class="dot ${t.available ? "ok" : "off"}"></span>
-            ${t.display_name}${t.backend ? ` (${t.backend})` : ""}${!t.available ? " (unavailable)" : ""}
+            ${this._escape(t.display_name)}${t.backend ? ` (${this._escape(t.backend)})` : ""}${!t.available ? " (unavailable)" : ""}
           </span>`,
           )
           .join("")}
       </div>
 
       <div class="toolbar">
-        <input type="search" placeholder="Search..." value="${this._search}" id="search" />
+        <input type="search" placeholder="Search..." value="${this._escape(this._search)}" id="search" />
         <select id="domainFilter">
           <option value="">All domains</option>
           ${this._domains()
             .map(
               (d) =>
-                `<option value="${d}" ${this._domainFilter === d ? "selected" : ""}>${d}</option>`,
+                `<option value="${this._escape(d)}" ${this._domainFilter === d ? "selected" : ""}>${this._escape(d)}</option>`,
             )
             .join("")}
         </select>
@@ -246,10 +362,35 @@ class EntityExposerPanel extends HTMLElement {
           ${this._areas()
             .map(
               (a) =>
-                `<option value="${a}" ${this._areaFilter === a ? "selected" : ""}>${a}</option>`,
+                `<option value="${this._escape(a)}" ${this._areaFilter === a ? "selected" : ""}>${this._escape(a)}</option>`,
             )
             .join("")}
         </select>
+        <select id="exposureFilter">
+          <option value="" ${this._exposureFilter === "" ? "selected" : ""}>All exposure</option>
+          <option value="exposed" ${this._exposureFilter === "exposed" ? "selected" : ""}>Exposed</option>
+          <option value="hidden" ${this._exposureFilter === "hidden" ? "selected" : ""}>Not exposed</option>
+        </select>
+        ${
+          targets.length > 1
+            ? `<select id="exposureTarget">
+                <option value="" ${this._exposureTarget === "" ? "selected" : ""}>Any target</option>
+                ${targets
+                  .map(
+                    (t) =>
+                      `<option value="${this._escape(t.id)}" ${this._exposureTarget === t.id ? "selected" : ""}>${this._escape(t.display_name)}</option>`,
+                  )
+                  .join("")}
+              </select>`
+            : ""
+        }
+        <select id="sortBy">
+          <option value="area" ${this._sortBy === "area" ? "selected" : ""}>Sort: Area</option>
+          <option value="name" ${this._sortBy === "name" ? "selected" : ""}>Sort: Name</option>
+          <option value="domain" ${this._sortBy === "domain" ? "selected" : ""}>Sort: Domain</option>
+          <option value="exposed" ${this._sortBy === "exposed" ? "selected" : ""}>Sort: Exposure</option>
+        </select>
+        <button class="secondary" id="sortDir" title="Toggle sort direction">${this._sortDir === "asc" ? "Asc ▲" : "Desc ▼"}</button>
         <button class="secondary" id="refresh">Refresh</button>
       </div>
 
@@ -260,8 +401,8 @@ class EntityExposerPanel extends HTMLElement {
               ${targets
                 .map(
                   (t) => `
-                <button data-bulk="${t.id}" data-expose="true">Expose → ${t.display_name}</button>
-                <button class="secondary" data-bulk="${t.id}" data-expose="false">Hide → ${t.display_name}</button>`,
+                <button data-bulk="${t.id}" data-expose="true">Expose → ${this._escape(t.display_name)}</button>
+                <button class="secondary" data-bulk="${t.id}" data-expose="false">Hide → ${this._escape(t.display_name)}</button>`,
                 )
                 .join("")}
               ${
@@ -275,45 +416,59 @@ class EntityExposerPanel extends HTMLElement {
       }
 
       ${
+        this._error
+          ? `<div class="error">${this._escape(this._error)}</div>`
+          : ""
+      }
+
+      ${
         this._loading
           ? `<div class="loading">Loading...</div>`
-          : this._error
-            ? `<div class="error">${this._error}</div>`
-            : filtered.length === 0
-              ? `<div class="empty">No entities found.</div>`
-              : `<div style="overflow-x:auto">
+          : filtered.length === 0
+            ? `<div class="empty">No entities found.</div>`
+            : `<div class="meta">${filtered.length} entit${filtered.length === 1 ? "y" : "ies"}</div>
+                <div style="overflow-x:auto">
                   <table>
                     <thead>
                       <tr>
                         <th><input type="checkbox" id="selectAll" ${allSelected ? "checked" : ""} /></th>
-                        <th>Entity</th>
-                        <th>Area</th>
-                        <th>Domain</th>
-                        ${targets.map((t) => `<th>${t.display_name}</th>`).join("")}
+                        <th class="sortable" data-sort="name">Entity${this._sortIndicator("name")}</th>
+                        <th class="sortable" data-sort="area">Area${this._sortIndicator("area")}</th>
+                        <th class="sortable" data-sort="domain">Domain${this._sortIndicator("domain")}</th>
+                        ${targets
+                          .map(
+                            (t) =>
+                              `<th class="sortable" data-sort="exposed" data-target="${this._escape(t.id)}">${this._escape(t.display_name)}${this._sortBy === "exposed" && (this._exposureTarget === t.id || (!this._exposureTarget && targets.length === 1)) ? this._sortIndicator("exposed") : this._sortBy === "exposed" && !this._exposureTarget ? this._sortIndicator("exposed") : ""}</th>`,
+                          )
+                          .join("")}
                       </tr>
                     </thead>
                     <tbody>
                       ${filtered
                         .map((entity) => {
                           const selected = this._selected.has(entity.entity_id);
+                          const pending = [...this._pending].some((k) => {
+                            const [ids] = k.split(":");
+                            return ids.split(",").includes(entity.entity_id);
+                          });
                           return `<tr>
                             <td data-label="">
-                              <input type="checkbox" data-entity="${entity.entity_id}" ${selected ? "checked" : ""} />
+                              <input type="checkbox" data-entity="${this._escape(entity.entity_id)}" ${selected ? "checked" : ""} />
                             </td>
                             <td data-label="Entity">
-                              <div class="entity-name">${entity.friendly_name}</div>
-                              <div class="entity-id">${entity.entity_id}</div>
+                              <div class="entity-name">${this._escape(entity.friendly_name)}</div>
+                              <div class="entity-id">${this._escape(entity.entity_id)}</div>
                             </td>
-                            <td data-label="Area">${entity.area || "—"}</td>
-                            <td data-label="Domain">${entity.domain}</td>
+                            <td data-label="Area">${this._escape(entity.area || "—")}</td>
+                            <td data-label="Domain">${this._escape(entity.domain)}</td>
                             ${targets
                               .map((t) => {
                                 const info = entity.targets[t.id] || {};
                                 const exposed = info.exposed;
                                 const source = info.source || "unknown";
-                                return `<td data-label="${t.display_name}">
+                                return `<td data-label="${this._escape(t.display_name)}">
                                   ${this._renderBadge(exposed, source)}
-                                  <button class="toggle-btn" data-entity="${entity.entity_id}" data-target="${t.id}" data-expose="${!exposed}">
+                                  <button class="toggle-btn" data-entity="${this._escape(entity.entity_id)}" data-target="${this._escape(t.id)}" data-expose="${!exposed}" ${pending ? "disabled" : ""}>
                                     ${exposed ? "Hide" : "Expose"}
                                   </button>
                                 </td>`;
@@ -329,16 +484,46 @@ class EntityExposerPanel extends HTMLElement {
     `;
 
     this.querySelector("#search")?.addEventListener("input", (ev) => {
+      this._saveScroll();
       this._search = ev.target.value;
       this._render();
+      this._restoreScroll();
     });
     this.querySelector("#domainFilter")?.addEventListener("change", (ev) => {
+      this._saveScroll();
       this._domainFilter = ev.target.value;
       this._render();
+      this._restoreScroll();
     });
     this.querySelector("#areaFilter")?.addEventListener("change", (ev) => {
+      this._saveScroll();
       this._areaFilter = ev.target.value;
       this._render();
+      this._restoreScroll();
+    });
+    this.querySelector("#exposureFilter")?.addEventListener("change", (ev) => {
+      this._saveScroll();
+      this._exposureFilter = ev.target.value;
+      this._render();
+      this._restoreScroll();
+    });
+    this.querySelector("#exposureTarget")?.addEventListener("change", (ev) => {
+      this._saveScroll();
+      this._exposureTarget = ev.target.value;
+      this._render();
+      this._restoreScroll();
+    });
+    this.querySelector("#sortBy")?.addEventListener("change", (ev) => {
+      this._saveScroll();
+      this._sortBy = ev.target.value;
+      this._render();
+      this._restoreScroll();
+    });
+    this.querySelector("#sortDir")?.addEventListener("click", () => {
+      this._saveScroll();
+      this._sortDir = this._sortDir === "asc" ? "desc" : "asc";
+      this._render();
+      this._restoreScroll();
     });
     this.querySelector("#refresh")?.addEventListener("click", () =>
       this._loadData(),
@@ -346,6 +531,16 @@ class EntityExposerPanel extends HTMLElement {
     this.querySelector("#selectAll")?.addEventListener("change", (ev) =>
       this._toggleSelectAll(ev.target.checked),
     );
+
+    this.querySelectorAll("th.sortable").forEach((th) => {
+      th.addEventListener("click", () => {
+        const column = th.dataset.sort;
+        if (column === "exposed" && th.dataset.target) {
+          this._exposureTarget = th.dataset.target;
+        }
+        this._setSort(column);
+      });
+    });
 
     this.querySelectorAll("input[data-entity]").forEach((el) => {
       el.addEventListener("change", (ev) =>
