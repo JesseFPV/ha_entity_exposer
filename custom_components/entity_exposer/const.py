@@ -16,7 +16,7 @@ STORAGE_VERSION = 1
 GOOGLE_ASSISTANT = "cloud.google_assistant"
 
 PANEL_TITLE = "Entity Exposer"
-PANEL_ICON = "mdi:export-variant"
+PANEL_ICON = "mdi:export"
 
 SERVICE_SET_EXPOSURE = "set_exposure"
 SERVICE_SYNC = "sync"
